@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>轻待办 · 正在进入云端空间</title>
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <style>
+      :root {
+        --bg: #fbfbfc;
+        --card: #ffffff;
+        --border: rgba(228, 228, 231, 0.9);
+        --text: #18181b;
+        --muted: #71717a;
+        --accent: #2563eb;
+        --accent-hover: #1d4ed8;
+        --warn-bg: rgba(245, 158, 11, 0.12);
+        --warn-text: #b45309;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d0e11;
+          --card: #15171e;
+          --border: rgba(39, 39, 42, 0.95);
+          --text: #f4f4f5;
+          --muted: #a1a1aa;
+          --accent: #3b82f6;
+          --accent-hover: #2563eb;
+          --warn-bg: rgba(245, 158, 11, 0.14);
+          --warn-text: #fbbf24;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+          "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .card {
+        width: 100%;
+        max-width: 390px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 32px 28px;
+        text-align: center;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.04);
+      }
+      .logo {
+        width: 52px;
+        height: 52px;
+        border-radius: 14px;
+        background: var(--accent);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 18px;
+        box-shadow: 0 6px 18px rgba(37, 99, 235, 0.25);
+      }
+      .logo svg {
+        width: 28px;
+        height: 28px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .subtitle {
+        margin: 8px 0 24px;
+        font-size: 14px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        padding: 11px 18px;
+        border-radius: 12px;
+        background: var(--accent);
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 500;
+        text-decoration: none;
+        transition: background 0.15s ease, transform 0.1s ease;
+      }
+      .btn:hover {
+        background: var(--accent-hover);
+      }
+      .btn:active {
+        transform: scale(0.99);
+      }
+      .url-hint {
+        margin-top: 14px;
+        font-size: 12px;
+        color: var(--muted);
+        word-break: break-all;
+      }
+      .notice {
+        margin-top: 16px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--warn-bg);
+        color: var(--warn-text);
+        font-size: 12.5px;
+        line-height: 1.6;
+        text-align: left;
+      }
+      .notice code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-weight: 600;
+      }
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 13l4 4L19 7" />
+        </svg>
+      </div>
+      <h1>轻待办</h1>
+      <p id="status-text" class="subtitle">正在前往云端待办空间...</p>
+
+      <a id="go-btn" class="btn hidden" href="#">立即进入轻待办</a>
+      <div id="url-hint" class="url-hint hidden"></div>
+
+      <div id="setup-notice" class="notice hidden">
+        尚未配置阿里云服务器地址。<br />
+        请编辑仓库中的 <code>docs/index.html</code>，将
+        <code>SERVER_URL</code> 中的 <code>YOUR_ECS_IP</code> 替换为你的阿里云 ECS 公网 IP 并提交即可自动生效。
+      </div>
+    </main>
+
+    <script>
+      // ============================================================
+      // 部署到阿里云 ECS 后，只需把下面这行的 YOUR_ECS_IP 改成你的公网 IP
+      // 例如：const SERVER_URL = 'http://47.98.123.45:3000';
+      // ============================================================
+      const SERVER_URL = 'http://101.37.229.16:3000';
+
+      const statusText = document.getElementById('status-text');
+      const goBtn = document.getElementById('go-btn');
+      const urlHint = document.getElementById('url-hint');
+      const setupNotice = document.getElementById('setup-notice');
+
+      const isConfigured =
+        SERVER_URL &&
+        !SERVER_URL.includes('YOUR_ECS_IP') &&
+        /^https?:\/\/.+/.test(SERVER_URL);
+
+      if (!isConfigured) {
+        statusText.textContent = '极简云端待办 · 入口待配置';
+        setupNotice.classList.remove('hidden');
+      } else {
+        goBtn.href = SERVER_URL;
+        goBtn.classList.remove('hidden');
+        urlHint.textContent = SERVER_URL;
+        urlHint.classList.remove('hidden');
+
+        // 0.6 秒后自动跳转，如浏览器拦截也可手动点击按钮
+        setTimeout(() => {
+          window.location.replace(SERVER_URL);
+        }, 600);
+      }
+    </script>
+  </body>
+</html>

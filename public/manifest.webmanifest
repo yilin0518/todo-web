@@ -1,0 +1,17 @@
+{
+  "name": "轻待办 · 极简云端待办",
+  "short_name": "轻待办",
+  "description": "个人极简云端待办事项管理",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
