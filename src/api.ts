@@ -1,5 +1,7 @@
 import type { AuthState, Priority, Subtask, TodoItem, TodoList } from './types';
 
+export const TODO_NOTES_LIMIT = 10_000;
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {

@@ -14,6 +14,89 @@
   }
 }
 
+@layer components {
+  .markdown-content {
+    @apply relative min-h-52 overflow-x-auto px-4 py-3 wrap-anywhere text-sm leading-6 text-zinc-800 outline-none dark:text-zinc-200;
+  }
+
+  .markdown-content:has(> p:only-child > br.ProseMirror-trailingBreak:only-child)::before {
+    content: attr(aria-placeholder);
+    @apply pointer-events-none absolute text-zinc-400 dark:text-zinc-500;
+  }
+
+  .markdown-content > * + * {
+    @apply mt-3;
+  }
+
+  .markdown-content :is(h1, h2, h3, h4, h5, h6) {
+    @apply font-semibold leading-snug text-zinc-900 dark:text-zinc-100;
+  }
+
+  .markdown-content h1 {
+    @apply text-xl;
+  }
+
+  .markdown-content h2 {
+    @apply text-lg;
+  }
+
+  .markdown-content ul {
+    @apply list-disc pl-5;
+  }
+
+  .markdown-content ol {
+    @apply list-decimal pl-5;
+  }
+
+  .markdown-content li[data-item-type='task'] {
+    @apply relative list-none;
+  }
+
+  .markdown-content .milkdown-task-checkbox {
+    @apply absolute top-1.5 -left-5 size-3.5 cursor-pointer accent-blue-600;
+  }
+
+  .markdown-content a {
+    @apply cursor-pointer text-blue-600 underline underline-offset-2 dark:text-blue-400;
+  }
+
+  .markdown-content blockquote {
+    @apply border-l-2 border-zinc-300 pl-3 text-zinc-500 dark:border-zinc-700 dark:text-zinc-400;
+  }
+
+  .markdown-content :is(code, pre) {
+    @apply rounded bg-zinc-100 dark:bg-[#191c25];
+  }
+
+  .markdown-content code {
+    @apply px-1 py-0.5 font-mono text-[0.875em];
+  }
+
+  .markdown-content pre {
+    @apply overflow-x-auto p-3;
+  }
+
+  .markdown-content pre code {
+    @apply bg-transparent p-0;
+  }
+
+  .markdown-content table {
+    @apply border-collapse text-sm;
+  }
+
+  .markdown-content :is(th, td) {
+    @apply min-w-20 border border-zinc-200 px-2.5 py-1 dark:border-zinc-700;
+  }
+
+  .markdown-content th {
+    @apply bg-zinc-100 dark:bg-[#191c25];
+  }
+
+  .markdown-content hr {
+    @apply border-zinc-200 dark:border-zinc-700;
+  }
+}
+
 /* Refined thin scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

@@ -5,8 +5,7 @@ import { formatDueDate } from '../utils/date';
 interface TodoRowProps {
   todo: TodoItem;
   list?: TodoList;
-  selected: boolean;
-  onSelect: () => void;
+  onSelect: (row: HTMLDivElement) => void;
   onToggleComplete: () => void;
   onToggleMyDay: () => void;
 }
@@ -21,7 +20,6 @@ const CHECKBOX_RING: Record<Priority, string> = {
 export function TodoRow({
   todo,
   list,
-  selected,
   onSelect,
   onToggleComplete,
   onToggleMyDay,
@@ -32,20 +30,16 @@ export function TodoRow({
 
   return (
     <div
-      onClick={onSelect}
+      onClick={(e) => onSelect(e.currentTarget)}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
           e.preventDefault();
-          onSelect();
+          onSelect(e.currentTarget);
         }
       }}
-      className={`group flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition ${
-        selected
-          ? 'border-blue-500/40 bg-blue-500/[0.04] dark:border-blue-500/40 dark:bg-blue-500/[0.08]'
-          : 'border-zinc-200/70 bg-white hover:border-zinc-300/90 hover:bg-zinc-50/50 dark:border-zinc-800/80 dark:bg-[#171921] dark:hover:border-zinc-700/90 dark:hover:bg-[#1b1e28]'
-      }`}
+      className="group flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-200/70 bg-white px-3.5 py-3 transition hover:border-zinc-300/90 hover:bg-zinc-50/50 dark:border-zinc-800/80 dark:bg-[#171921] dark:hover:border-zinc-700/90 dark:hover:bg-[#1b1e28]"
     >
       {/* Checkbox with generous hit target */}
       <button

@@ -14,7 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { api, ApiError } from './api';
+import { api, ApiError, TODO_NOTES_LIMIT } from './api';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { LoginView } from './components/LoginView';
 import { QuickAdd } from './components/QuickAdd';
@@ -32,6 +32,11 @@ interface ToastState {
   onAction?: () => void;
 }
 
+interface NotesDraft {
+  text: string;
+  saving?: Promise<void>;
+}
+
 export function App() {
   const { theme, cycleTheme } = useTheme();
   const [auth, setAuth] = useState<AuthState | null>(null);
@@ -40,7 +45,8 @@ export function App() {
   const [loadingData, setLoadingData] = useState(false);
 
   const [activeView, setActiveView] = useState<ActiveView>('today');
-  const [selectedTodoId, setSelectedTodoId] = useState<string | null>(null);
+  const [todoSelection, setTodoSelection] = useState<{ id: string; initialNotes: string } | null>(null);
+  const selectedTodoId = todoSelection?.id;
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('default');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -49,6 +55,9 @@ export function App() {
 
   const toastTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const openedRowRef = useRef<HTMLElement | null>(null);
+  const notesDraftsRef = useRef(new Map<string, NotesDraft>());
 
   const showToast = useCallback((next: ToastState) => {
     setToast(next);
@@ -83,20 +92,36 @@ export function App() {
       .catch(() => setAuth({ authenticated: false }));
   }, [loadData]);
 
+  const closeTodoDetail = useCallback((focusTarget = openedRowRef.current) => {
+    // Commit focused edits before removing the detail page, including when Esc is used.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && mainRef.current?.contains(focused)) focused.blur();
+    setTodoSelection(null);
+    if (focusTarget) {
+      window.requestAnimationFrame(() => focusTarget.focus({ preventScroll: true }));
+    }
+  }, []);
+
   // Global keyboard shortcuts: Cmd/Ctrl+K search, Esc close detail
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape' && selectedTodoId) {
+        closeTodoDetail();
+        return;
+      }
+      if (e.defaultPrevented) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        searchInputRef.current?.focus();
-      } else if (e.key === 'Escape') {
-        if (selectedTodoId) setSelectedTodoId(null);
-        else if (searchQuery) setSearchQuery('');
+        if (selectedTodoId) closeTodoDetail(searchInputRef.current);
+        else searchInputRef.current?.focus();
+      } else if (e.key === 'Escape' && searchQuery) {
+        setSearchQuery('');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedTodoId, searchQuery]);
+  }, [closeTodoDetail, selectedTodoId, searchQuery]);
 
   const listMap = useMemo(() => {
     const map = new Map<string, TodoList>();
@@ -212,6 +237,12 @@ export function App() {
     [todos, selectedTodoId]
   );
 
+  const selectView = (view: ActiveView) => {
+    if (selectedTodoId) closeTodoDetail(null);
+    setActiveView(view);
+    setSearchQuery('');
+  };
+
   // CRUD handlers
   const handleAddTodo = async (input: {
     title: string;
@@ -228,7 +259,6 @@ export function App() {
     id: string,
     patch: Partial<{
       title: string;
-      notes: string;
       completed: boolean;
       inMyDay: boolean;
       dueDate: string | null;
@@ -240,7 +270,11 @@ export function App() {
     setTodos((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
     try {
       const { todo } = await api.todos.update(id, patch);
-      setTodos((prev) => prev.map((t) => (t.id === id ? todo : t)));
+      setTodos((prev) => prev.map((t) => t.id === id ? {
+        ...todo,
+        notes: t.notes,
+        updatedAt: t.updatedAt > todo.updatedAt ? t.updatedAt : todo.updatedAt,
+      } : t));
       if (patch.completed === true && previous && !previous.completed) {
         showToast({
           message: `已完成「${todo.title.slice(0, 18)}${todo.title.length > 18 ? '…' : ''}」`,
@@ -252,19 +286,68 @@ export function App() {
         });
       }
     } catch {
-      if (previous) setTodos((prev) => prev.map((t) => (t.id === id ? previous : t)));
+      if (previous) {
+        setTodos((prev) => prev.map((t) => t.id === id ? {
+          ...previous,
+          notes: t.notes,
+          updatedAt: t.updatedAt,
+        } : t));
+      }
       showToast({ message: '保存失败，请检查网络连接' });
     }
+  };
+
+  const handleSaveNotes = (id: string, notes: string) => {
+    const todo = todos.find((t) => t.id === id);
+    if (!todo) return;
+
+    const drafts = notesDraftsRef.current;
+    const previous = drafts.get(id);
+    if (previous?.saving && previous.text === notes) return;
+    if (!previous?.saving && todo.notes === notes) {
+      drafts.delete(id);
+      return;
+    }
+
+    // Keep the draft available when reopening the page and save each note in order.
+    const draft: NotesDraft = { text: notes };
+    draft.saving = (previous?.saving ?? Promise.resolve()).then(async () => {
+      if (!drafts.has(id)) return;
+      if (notes.length > TODO_NOTES_LIMIT) {
+        draft.saving = undefined;
+        if (drafts.get(id) === draft) {
+          showToast({ message: `备注最多 ${TODO_NOTES_LIMIT} 个字符，草稿已保留` });
+        }
+        return;
+      }
+      try {
+        const { todo: saved } = await api.todos.update(id, { notes });
+        setTodos((current) => current.map((item) => item.id === id ? {
+          ...item,
+          notes: saved.notes,
+          updatedAt: item.updatedAt > saved.updatedAt ? item.updatedAt : saved.updatedAt,
+        } : item));
+        if (drafts.get(id) === draft) drafts.delete(id);
+      } catch {
+        draft.saving = undefined;
+        if (drafts.get(id) === draft) {
+          showToast({ message: '备注保存失败，草稿已保留，可再次编辑重试' });
+        }
+      }
+    });
+    drafts.set(id, draft);
   };
 
   const handleDeleteTodo = async (id: string) => {
     const target = todos.find((t) => t.id === id);
     if (!target) return;
+    const notes = notesDraftsRef.current.get(id)?.text ?? target.notes;
     setTodos((prev) => prev.filter((t) => t.id !== id));
-    if (selectedTodoId === id) setSelectedTodoId(null);
+    if (selectedTodoId === id) setTodoSelection(null);
 
     try {
       await api.todos.delete(id);
+      notesDraftsRef.current.delete(id);
       showToast({
         message: '已删除待办',
         actionLabel: '撤销',
@@ -272,7 +355,7 @@ export function App() {
           setToast(null);
           const { todo: restored } = await api.todos.create({
             title: target.title,
-            notes: target.notes,
+            notes,
             inMyDay: target.inMyDay,
             dueDate: target.dueDate,
             priority: target.priority,
@@ -288,7 +371,8 @@ export function App() {
         },
       });
     } catch {
-      setTodos((prev) => [target, ...prev]);
+      const savedNotes = notesDraftsRef.current.has(id) ? target.notes : notes;
+      setTodos((prev) => [{ ...target, notes: savedNotes }, ...prev]);
       showToast({ message: '删除失败，请重试' });
     }
   };
@@ -297,14 +381,14 @@ export function App() {
     if (!confirm('确定清空所有已完成的待办吗？此操作无法撤销。')) return;
     const { deleted } = await api.todos.clearCompleted();
     setTodos((prev) => prev.filter((t) => !t.completed));
-    if (selectedTodo?.completed) setSelectedTodoId(null);
+    if (selectedTodo?.completed) setTodoSelection(null);
     showToast({ message: `已清空 ${deleted} 条已完成待办` });
   };
 
   const handleCreateList = async (name: string, color: string) => {
     const { list } = await api.lists.create(name, color);
     setLists((prev) => [...prev, list]);
-    setActiveView(`list:${list.id}`);
+    selectView(`list:${list.id}`);
   };
 
   const handleUpdateList = async (id: string, patch: { name?: string; color?: string }) => {
@@ -355,6 +439,8 @@ export function App() {
   const handleImportBackup = async (payload: unknown) => {
     if (!confirm('导入备份会覆盖当前所有清单和待办数据，确定继续吗？')) return;
     const res = await api.backup.import(payload);
+    notesDraftsRef.current.clear();
+    setTodoSelection(null);
     await loadData();
     showToast({ message: `已恢复 ${res.lists} 个清单、${res.todos} 条待办` });
   };
@@ -368,7 +454,8 @@ export function App() {
     }));
     setLists([]);
     setTodos([]);
-    setSelectedTodoId(null);
+    notesDraftsRef.current.clear();
+    setTodoSelection(null);
   };
 
   // Loading auth state
@@ -432,8 +519,13 @@ export function App() {
       key={todo.id}
       todo={todo}
       list={todo.listId ? listMap.get(todo.listId) : undefined}
-      selected={selectedTodoId === todo.id}
-      onSelect={() => setSelectedTodoId(todo.id)}
+      onSelect={(row) => {
+        openedRowRef.current = row;
+        setTodoSelection({
+          id: todo.id,
+          initialNotes: notesDraftsRef.current.get(todo.id)?.text ?? todo.notes,
+        });
+      }}
       onToggleComplete={() => handleUpdateTodo(todo.id, { completed: !todo.completed })}
       onToggleMyDay={() => handleUpdateTodo(todo.id, { inMyDay: !todo.inMyDay })}
     />
@@ -443,10 +535,7 @@ export function App() {
     <div className="flex h-dvh w-full overflow-hidden bg-white text-zinc-900 dark:bg-[#13151a] dark:text-zinc-100">
       <Sidebar
         activeView={activeView}
-        onSelectView={(v) => {
-          setActiveView(v);
-          setSearchQuery('');
-        }}
+        onSelectView={selectView}
         lists={lists}
         counts={counts}
         onCreateList={handleCreateList}
@@ -463,9 +552,28 @@ export function App() {
       />
 
       {/* Center main content */}
-      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <main ref={mainRef} className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {selectedTodo && todoSelection && (
+          <TodoDetail
+            key={selectedTodo.id}
+            todo={selectedTodo}
+            initialNotes={todoSelection.initialNotes}
+            lists={lists}
+            onClose={() => closeTodoDetail()}
+            onUpdate={handleUpdateTodo}
+            onSaveNotes={handleSaveNotes}
+            onDelete={handleDeleteTodo}
+            onAddSubtask={handleAddSubtask}
+            onToggleSubtask={handleToggleSubtask}
+            onDeleteSubtask={handleDeleteSubtask}
+          />
+        )}
+
         {/* Mobile top header */}
-        <header className="flex items-center justify-between border-b border-zinc-200/80 px-3 py-2.5 lg:hidden dark:border-zinc-800/80">
+        <header
+          hidden={!!selectedTodo}
+          className="flex items-center justify-between border-b border-zinc-200/80 px-3 py-2.5 lg:hidden dark:border-zinc-800/80"
+        >
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
@@ -488,7 +596,10 @@ export function App() {
         </header>
 
         {/* Scrollable task workspace */}
-        <div className="flex-1 overflow-y-auto px-4 pb-24 pt-5 sm:px-8 lg:pb-10 lg:pt-8">
+        <div
+          hidden={!!selectedTodo}
+          className="flex-1 overflow-y-auto px-4 pb-24 pt-5 sm:px-8 lg:pb-10 lg:pt-8"
+        >
           <div className="mx-auto w-full max-w-3xl">
             {/* View Header + Search + Sort */}
             <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -625,6 +736,7 @@ export function App() {
         {/* Mobile bottom navigation bar */}
         <nav
           aria-label="移动端底部导航"
+          hidden={!!selectedTodo}
           className="pb-safe fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-zinc-200/80 bg-white/90 pt-1.5 backdrop-blur-md lg:hidden dark:border-zinc-800/80 dark:bg-[#13151a]/90"
         >
           {[
@@ -638,10 +750,7 @@ export function App() {
               <button
                 key={key}
                 type="button"
-                onClick={() => {
-                  setActiveView(key);
-                  setSearchQuery('');
-                }}
+                onClick={() => selectView(key)}
                 className={`flex flex-col items-center gap-0.5 px-3 py-1 text-[11px] font-medium transition ${
                   active ? 'text-blue-600 dark:text-blue-400' : 'text-zinc-500 dark:text-zinc-400'
                 }`}
@@ -665,18 +774,6 @@ export function App() {
           </button>
         </nav>
       </main>
-
-      {/* Right inspector / Mobile full-screen detail */}
-      <TodoDetail
-        todo={selectedTodo}
-        lists={lists}
-        onClose={() => setSelectedTodoId(null)}
-        onUpdate={handleUpdateTodo}
-        onDelete={handleDeleteTodo}
-        onAddSubtask={handleAddSubtask}
-        onToggleSubtask={handleToggleSubtask}
-        onDeleteSubtask={handleDeleteSubtask}
-      />
 
       <ChangePasswordModal
         open={changePwdOpen}
